@@ -56,7 +56,7 @@ export function createAccountHandler(config: {
   const sessions = new Map<
     string,
     {
-      profile: { name?: string; preferred_username?: string };
+      subject: string;
       token: string;
       expiresAt: number;
     }
@@ -121,12 +121,15 @@ export function createAccountHandler(config: {
             json(503, { error: "Sign-in is busy" });
             break;
           }
-          const { name, preferred_username } = identity;
+          if (!identity.sub) {
+            json(400, { error: "X-Center ID did not return an account" });
+            break;
+          }
           const seconds = Math.min(tokens.expires_in ?? 300, 3600);
           const newId = randomId();
           sessions.delete(sessionId);
           sessions.set(newId, {
-            profile: { name, preferred_username },
+            subject: identity.sub,
             token: tokens.access_token,
             expiresAt: Date.now() + seconds * 1000,
           });
@@ -134,9 +137,17 @@ export function createAccountHandler(config: {
           redirect("/#app");
           break;
         }
-        case "GET /api/account/session":
-          json(200, { profile: session?.profile ?? null });
+        case "GET /api/account/session": {
+          if (!session) {
+            json(200, { profile: null });
+            break;
+          }
+          const { name, preferred_username } = await (
+            await provider()
+          ).userInfo(session.token, session.subject);
+          json(200, { profile: { name, preferred_username } });
           break;
+        }
         case "GET /api/account/friends": {
           if (!session) {
             json(401, { error: "Sign in to see friends" });
