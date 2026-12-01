@@ -21,6 +21,9 @@ test("guest service and account routes enforce session and callback boundaries",
     assert.equal(session.headers.get("cache-control"), "no-store");
     assert.deepEqual(await session.json(), { profile: null });
     assert.equal((await fetch(base + "/api/account/friends")).status, 401);
+    const avatar = await fetch(base + "/api/account/avatar");
+    assert.equal(avatar.status, 401);
+    assert.equal(avatar.headers.get("cache-control"), "no-store");
     assert.equal((await fetch(base + "/api/account/callback")).status, 400);
     assert.equal(
       (await fetch(base + "/api/account/logout", { method: "POST" })).status,

@@ -3,7 +3,7 @@ import { AccountOverview } from "@authnjs/expo/account-overview";
 import { useEffect, useState } from "react";
 import { Button, Txt } from "../components/ui";
 
-type Profile = { name: string; username: string };
+type Profile = { name: string; username: string; photo?: { uri: string } };
 
 async function accountRequest(path: string, method = "GET") {
   const response = await fetch(`/api/account/${path}`, {
@@ -34,6 +34,9 @@ export default function XCenterAccount() {
                   name:
                     current.name || current.preferred_username || "X-Center ID",
                   username: current.preferred_username ?? "",
+                  photo: current.hasPhoto
+                    ? { uri: "/api/account/avatar" }
+                    : undefined,
                 }
               : null,
           );

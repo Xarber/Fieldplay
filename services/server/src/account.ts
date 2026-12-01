@@ -39,7 +39,9 @@ export function createAccountHandler(config: {
     callback.search ||
     callback.hash
   )
-    throw new Error("Fieldplay requires an exact HTTPS /api/account/callback URL");
+    throw new Error(
+      "Fieldplay requires an exact HTTPS /api/account/callback URL",
+    );
 
   let oidc: ReturnType<typeof createXCenterOIDC> | undefined;
   const provider = () =>
@@ -142,10 +144,38 @@ export function createAccountHandler(config: {
             json(200, { profile: null });
             break;
           }
-          const { name, preferred_username } = await (
+          const { name, preferred_username, picture } = await (
             await provider()
           ).userInfo(session.token, session.subject);
-          json(200, { profile: { name, preferred_username } });
+          json(200, {
+            profile: { name, preferred_username, hasPhoto: Boolean(picture) },
+          });
+          break;
+        }
+        case "GET /api/account/avatar": {
+          if (!session) {
+            json(401, { error: "Sign in to see your profile photo" });
+            break;
+          }
+          const user = createUserClient({
+            clientId: config.clientId,
+            getAccessToken: () => session.token,
+          });
+          const photo = await user.avatar({
+            signal: AbortSignal.timeout(5000),
+          });
+          const contentType = photo.headers.get("content-type");
+          if (contentType !== "image/jpeg") {
+            await photo.body?.cancel();
+            json(502, { error: "Profile photo unavailable" });
+            break;
+          }
+          const bytes = Buffer.from(await photo.arrayBuffer());
+          res.writeHead(200, {
+            "Content-Type": contentType,
+            "X-Content-Type-Options": "nosniff",
+          });
+          res.end(bytes);
           break;
         }
         case "GET /api/account/friends": {
@@ -188,7 +218,10 @@ export function createAccountHandler(config: {
         return true;
       }
       json(url.pathname === "/api/account/callback" ? 400 : 502, {
-        error: "X-Center ID sign-in could not be completed",
+        error:
+          url.pathname === "/api/account/avatar"
+            ? "Profile photo unavailable"
+            : "X-Center ID sign-in could not be completed",
       });
     }
     return true;

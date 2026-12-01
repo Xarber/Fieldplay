@@ -55,3 +55,5 @@ On November 27, 2026, issuer discovery advertised friends and private app data. 
 X-Center ID is Fieldplay’s sole account authority. The SDK fixes the issuer and the backend retains its validated OIDC subject as the account identifier. The session cookie identifies a temporary session. The session endpoint reads the current profile from X-Center ID, and room guest identifiers remain temporary gameplay credentials. Future sync must use the authenticated provider account and must never match by display name or room identifier.
 
 Web Profile mounts the managed Expo SDK Account Overview. It reads the same-origin session and starts the backend sign-in via top-level navigation. Successful callback returns to Profile. Sign-out clears the product session. Native sign-in still requires a proof-bound system-browser handoff.
+
+Web Account Overview displays the provider photo through `GET /api/account/avatar`. Fieldplay authenticates the request with its account cookie and retrieves the JPEG with the managed SDK. The response is private and uncached. The provider access token and picture URL stay on the backend.
