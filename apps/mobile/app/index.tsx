@@ -62,7 +62,12 @@ const nav: { name: Tab; icon: IconName }[] = [
 ];
 export default function App() {
   const game = useGame();
-  const [tab, setTab] = useState<Tab>("Play");
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location?.search).get("account") === "1"
+      ? "Profile"
+      : "Play",
+  );
   const [name, setName] = useState("Explorer");
   const [server, setServer] = useState(initialServer);
   const [theme, setTheme] = useState<"system" | "dark" | "light">("dark");

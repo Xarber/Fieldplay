@@ -39,6 +39,7 @@ import {
 import { read, write } from "../services/storage";
 import { exportFile } from "../services/files";
 import Ideas from "./Ideas";
+import XCenterAccount from "./XCenterAccount";
 import type { Game } from "../hooks/useGame";
 export default function Profile({
   name,
@@ -136,6 +137,7 @@ export default function Profile({
     );
   return (
     <View style={{ gap: 22 }}>
+      <XCenterAccount />
       <View>
         <Txt size={32} weight="700">
           Your corner of the field.

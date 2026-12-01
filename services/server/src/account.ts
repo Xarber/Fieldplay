@@ -134,7 +134,7 @@ export function createAccountHandler(config: {
             expiresAt: Date.now() + seconds * 1000,
           });
           setCookie(res, sessionCookie, newId, seconds);
-          redirect("/#app");
+          redirect("/?account=1#app");
           break;
         }
         case "GET /api/account/session": {
