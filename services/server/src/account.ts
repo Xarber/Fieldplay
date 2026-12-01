@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createUserClient } from "@xcenter-id/client";
+import { createSessionTokenSource, createUserClient } from "@xcenter-id/client";
 import { createXCenterOIDC, type LoginTransaction } from "@xcenter-id/server";
 
 const sessionCookie = "fieldplay_account";
@@ -48,7 +48,7 @@ export function createAccountHandler(config: {
     (oidc ??= createXCenterOIDC({
       ...config,
       file: false,
-      scopes: ["openid", "profile", "friends", "app_data"],
+      scopes: ["openid", "profile", "friends", "app_data", "offline_access"],
     }).catch((error) => {
       oidc = undefined;
       throw error;
@@ -59,7 +59,7 @@ export function createAccountHandler(config: {
     string,
     {
       subject: string;
-      token: string;
+      getAccessToken: () => Promise<string>;
       expiresAt: number;
     }
   >();
@@ -127,12 +127,38 @@ export function createAccountHandler(config: {
             json(400, { error: "X-Center ID did not return an account" });
             break;
           }
-          const seconds = Math.min(tokens.expires_in ?? 300, 3600);
+          const accessSeconds = Math.min(tokens.expires_in ?? 300, 3600);
+          const seconds = tokens.refresh_token ? 14 * 86_400 : accessSeconds;
           const newId = randomId();
           sessions.delete(sessionId);
+          let current = {
+            accessToken: tokens.access_token,
+            refreshToken: tokens.refresh_token,
+            expiresAt: Date.now() + accessSeconds * 1000,
+          };
+          let pending: Promise<unknown> = Promise.resolve();
+          const getAccessToken = createSessionTokenSource({
+            withLock(work) {
+              const next = pending.then(work);
+              pending = next.catch(() => undefined);
+              return next;
+            },
+            load: async () => (sessions.has(newId) ? current : null),
+            save: async (updated) => {
+              current = updated;
+            },
+            refresh: async (token) => {
+              try {
+                return await (await provider()).refresh(token);
+              } catch (error) {
+                sessions.delete(newId);
+                throw error;
+              }
+            },
+          });
           sessions.set(newId, {
             subject: identity.sub,
-            token: tokens.access_token,
+            getAccessToken,
             expiresAt: Date.now() + seconds * 1000,
           });
           setCookie(res, sessionCookie, newId, seconds);
@@ -146,7 +172,7 @@ export function createAccountHandler(config: {
           }
           const { name, preferred_username, picture } = await (
             await provider()
-          ).userInfo(session.token, session.subject);
+          ).userInfo(await session.getAccessToken(), session.subject);
           json(200, {
             profile: { name, preferred_username, hasPhoto: Boolean(picture) },
           });
@@ -159,7 +185,7 @@ export function createAccountHandler(config: {
           }
           const user = createUserClient({
             clientId: config.clientId,
-            getAccessToken: () => session.token,
+            getAccessToken: session.getAccessToken,
           });
           const photo = await user.avatar({
             signal: AbortSignal.timeout(5000),
@@ -185,7 +211,7 @@ export function createAccountHandler(config: {
           }
           const user = createUserClient({
             clientId: config.clientId,
-            getAccessToken: () => session.token,
+            getAccessToken: session.getAccessToken,
           });
           const { friends } = await user.friends();
           json(200, { friends: friends.map(({ username }) => ({ username })) });
@@ -204,6 +230,15 @@ export function createAccountHandler(config: {
           json(404, { error: "Account route not found" });
       }
     } catch (error) {
+      if (
+        url.pathname === "/api/account/session" &&
+        session &&
+        !sessions.has(sessionId)
+      ) {
+        setCookie(res, sessionCookie, "", 0);
+        json(200, { profile: null });
+        return true;
+      }
       if (
         url.pathname === "/api/account/friends" &&
         typeof error === "object" &&
